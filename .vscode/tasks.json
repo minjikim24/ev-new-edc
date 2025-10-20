@@ -1,0 +1,29 @@
+{
+  // VS Code tasks.json 스펙 버전 (2.0.0 권장)
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // label: 작업 식별자(명령 팔레트나 단축에서 보이는 이름)
+      "label": "Prepare",
+      // type: 작업 실행 방식 (shell: 셸/터미널에서 실행)
+      "type": "shell",
+      // command: 셸에서 실행할 실제 명령(경로는 리포지토리 루트 기준 상대경로)
+      "command": "python scripts/prepare_dirs.py configs/project.yaml",
+      // group: 작업을 그룹화(예: "build"이면 빌드 관련 작업으로 분류)
+      "group": "build",
+      // problemMatcher: 출력에서 에러/경고를 파싱하는 규칙(빈 배열이면 사용 안 함)
+      "problemMatcher": []
+    },
+    {
+      // label: 스키마 검증 작업 식별자
+      "label": "ValidateSchemas",
+      "type": "shell", 
+      // command: 스키마 검증 스크립트를 실행하여 parquet 파일 스펙 확인
+      "command": "python scripts/validate_schema.py configs/project.yaml",
+      // group: 테스트 관련 작업으로 분류됨
+      "group": "test",
+      // problemMatcher: 터미널 출력에서 문제를 자동 매핑하지 않음
+      "problemMatcher": []
+    }
+  ]
+}
