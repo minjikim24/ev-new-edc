@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.ipynb_checkpoints/
+
+# 데이터/산출물은 버전관리 제외
+data_raw/
+data_proc/
+features/
+beam/outputs/
+outputs/
+
+*.parquet
+*.csv
+.env

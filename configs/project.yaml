@@ -1,0 +1,49 @@
+project:
+  # 프로젝트 식별 정보와 시간 관련 기본 설정
+  name: ev-new             # 프로젝트 이름
+  timezone_storage: "UTC"        # 데이터 저장/해석에 사용하는 표준 시간대
+  time_resolution: "60min"       # 시간 해상도(예: 집계 단위)
+  domains: ["acn::caltech","acn::jpl","cary","boulder"]  # 처리/모델링 대상 도메인 목록
+
+paths:
+  # 데이터 및 산출물의 디렉터리 경로(상대 경로)
+  raw: "data_raw"                # 원시 수집 데이터 저장 위치
+  proc: "data_proc"              # 전처리된(정제된) 데이터 저장 위치
+  beam_in: "beam/sf-light"       # 외부 입력(beam) 데이터 경로(읽기)
+  beam_out: "beam/outputs"       # beam 처리 결과(출력) 경로
+  features: "features"           # 생성된 피처(특성) 저장 위치
+  joins: "features/joins"        # 여러 피처의 조인(결합) 결과 저장 위치
+
+schemas:
+  # 데이터 스키마 정의: 각 엔티티에 대해 필수 컬럼과 데이터 타입을 명시
+  labels_kwhh:
+    required: ["domain","station_id","ts","kwh"]  # 필수 컬럼(없으면 유효하지 않음)
+    dtypes:
+      domain: "string"            # 도메인 식별자(문자열)
+      station_id: "string"        # 충전소/관측 지점 ID
+      ts: "timestamp[ns, UTC]"    # 타임스탬프(나노초, UTC 기준)
+      kwh: "float64"              # 소비/생산된 에너지(kWh, 실수)
+
+  stations_meta:
+    required: ["domain","station_id","ports","level","network","access","lat","lon"]  # 메타데이터 필수 필드
+    dtypes:
+      domain: "string"            # 도메인
+      station_id: "string"        # 충전소 ID
+      ports: "Int64"              # 포트(충전기) 수(정수, nullable 허용 Int64)
+      level: "string"             # 충전 속도/레벨(예: level1/2/3)
+      network: "string"           # 운영 네트워크/사업자
+      access: "string"            # 접근성(예: public/private)
+      lat: "float64"              # 위도(소수)
+      lon: "float64"              # 경도(소수)
+
+  exog_beam:
+    required: ["ts","arrivals_rank","dwell_rank","congestion_rank","r"]  # 외생 변수(beam) 스키마
+    dtypes:
+      ts: "timestamp[ns, UTC]"    # 타임스탬프
+      arrivals_rank: "float64"    # 도착 수치의 정규화/순위 값
+      dwell_rank: "float64"       # 체류시간의 정규화/순위 값
+      congestion_rank: "float64"  # 혼잡도(순위/스코어)
+      r: "float64"                # 기타 지표(예: 신뢰도, 보정 인자 등)
+
+  train_matrix:
+    required: ["domain","station_id","ts","kwh"]  # 모델 학습용 행렬의 필수 컬럼 (특성+타깃)
