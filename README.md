@@ -127,3 +127,92 @@ git push
 ## License
 
 TBD
+
+---
+
+## Progress
+
+* ✅ **Boulder 원본 세션 → (현지기간 필터) → UTC 변환**
+  `scripts/boulder_filter_to_parquet.py`
+
+  * 입력: `data_raw/boulder/Electric_Vehicle_Charging_Station_Data_Boulder.csv`
+  * 기간: **America/Denver 기준 2022-09-01 ~ 2023-08-31** → UTC로 변환 후 필터
+  * 출력:
+
+    * `out/boulder_staging_202209_202308.parquet` (표준 스키마: `station_id, start_time, end_time, energy_kwh`)
+    * *(선택)* `data_raw/boulder/boulder_202209_202308_raw.csv` (원본 컬럼 유지 서브셋)
+
+* ✅ **세션 → 60분 kWh/h 라벨 생성**
+  `scripts/make_labels_hourly.py`
+
+  * 입력: `out/boulder_staging_202209_202308.parquet`
+  * 출력(파티션 데이터셋): `data_proc/labels_kwhh/boulder/year=*/month=*/part-000.parquet`
+
+* ⏳ **meta(정적 메타)**: 아직 미생성 → Day3-2에서 `data_proc/meta/boulder_stations.parquet` 예정
+
+---
+
+## Usage — Boulder 파이프라인
+
+### 1) 전처리: CSV → (현지기간 필터) → UTC → staging
+
+```bash
+# 기간 경계는 스크립트 상단에서 America/Denver → UTC 변환으로 고정
+python scripts/boulder_filter_to_parquet.py
+# 결과: out/boulder_staging_202209_202308.parquet
+```
+
+### 2) 라벨 생성: 세션 → 60분 슬롯 kWh/h
+
+```bash
+# 고정형(스크립트 내부 경로 설정)
+python scripts/make_labels_hourly.py
+
+# 또는 argparse 버전(범용)
+python scripts/make_labels_hourly.py ^
+  --in out/boulder_staging_202209_202308.parquet ^
+  --out data_proc/labels_kwhh/boulder ^
+  --domain boulder
+```
+
+### 3) 산출물 확인
+
+```bash
+python - << "PY"
+import glob, pandas as pd
+paths = glob.glob(r"data_proc/labels_kwhh/boulder/year=*/month=*/part-000.parquet")
+print("files:", len(paths))
+df = pd.read_parquet(paths[0])
+print("sample:", df.head(3))
+print("time span:", df['ts'].min(), "→", df['ts'].max())
+print("stations:", df['station_id'].nunique(), "rows:", len(df))
+PY
+```
+
+> **Timezone 주의:** 라벨의 `ts`는 **UTC** 저장. 월 파티션을 **현지 달**로 나누려면 저장 직전
+> `ts_local = df['ts'].dt.tz_convert('America/Denver')`로 `year/month`를 생성하세요.
+
+---
+
+## What’s Next
+
+* **meta 스테이션 테이블 생성** → `data_proc/meta/boulder_stations.parquet`
+
+  * 필수: `domain, station_id, lat, lon, ports, level, access`
+  * 소스: 원본 컬럼 + **AFDC Station Locator API** 결합(좌표 근접/이름 유사 매칭)
+  * 파생: `region3(CBD/Inner/Outer)`, `size_bin(S/M/L)`
+
+* **Cary 파이프라인 동일 적용** → `data_proc/labels_kwhh/cary/...`
+
+* **(옵션) ACN 라벨 생성** → `data_proc/labels_kwhh/acn/...`
+
+---
+
+## Known Pitfalls & Tips
+
+* **9월 파티션이 생기는 현상**: UTC 경계로 자르면 **현지 8/31 밤**이 UTC 9/1로 넘어가 `month=09`가 생길 수 있음 → **현지 경계(America/Denver)로 필터**하면 해결.
+* **ArcGIS CSV/TSV**: 탭( TSV )인 경우가 많음 → 로더에서 `sep=None → '\t'` 자동 스니핑 처리.
+* **.gitignore**: `data_raw/`, `data_proc/`, `out/`, `beam/outputs/` 등 **데이터/산출물은 푸시 금지** (코드·설정만 버전관리).
+
+
+
