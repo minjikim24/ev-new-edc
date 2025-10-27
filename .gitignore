@@ -1,14 +1,23 @@
+# venv / IDE
 .venv/
-__pycache__/
-*.ipynb_checkpoints/
+.vscode/
+.ipynb_checkpoints/
 
-# 데이터/산출물은 버전관리 제외
+# data (원본/중간/결과)
 data_raw/
-data_proc/
-features/
+data_proc/labels_kwhh/
+data_proc/staging/
+data_proc/meta/
+out/
 beam/outputs/
-outputs/
+reports/figs/
 
+# 대형 파일
 *.parquet
 *.csv
-.env
+*.gz
+*.zip
+
+# 예시 샘플(작은 파일)만 허용하고 싶다면 주석 해제해서 특정 경로 화이트리스트:
+# !data_raw/README.md
+# !data_proc/README.md
