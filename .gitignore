@@ -10,7 +10,7 @@ data_proc/staging/
 data_proc/meta/
 out/
 beam/outputs/
-reports/figs/
+#reports/figs/
 
 # 대형 파일
 *.parquet

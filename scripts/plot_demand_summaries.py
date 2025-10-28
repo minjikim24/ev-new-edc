@@ -74,6 +74,14 @@ def plot_line(x, y, xlabel, ylabel, title, out_png):
     fig.tight_layout()
     fig.savefig(out_png, dpi=180)
     plt.close()
+
+# (추가) 시간대(0~23) 누락 채우기 유틸
+def pad_hours(df_hour: pd.DataFrame, hour_col="hour", value_col="kwh") -> pd.DataFrame:
+    full = pd.DataFrame({hour_col: range(24)})
+    out = full.merge(df_hour, how="left", on=hour_col)
+    out[value_col] = out[value_col].fillna(0)
+    return out
+
     
 def main():
     ap = argparse.ArgumentParser()
@@ -127,6 +135,30 @@ def main():
         xlabel="Hour of Day (local)", ylabel="Total Charging Demand (kWh)",
         title="Charging Demand by Hour of Day",
         out_png=out_dir / f"{args.domain}_charging_demand_by_hour.png"
+    )
+
+    # (d1) Hour of Day — Weekday
+    hod_wd = (df[df["day_type"] == "Weekday"]
+                .groupby("hour", as_index=False)["kwh"].sum())
+    hod_wd = pad_hours(hod_wd, hour_col="hour", value_col="kwh").sort_values("hour")
+
+    plot_line(
+        hod_wd["hour"], hod_wd["kwh"],
+        xlabel="Hour of Day (local)", ylabel="Total Charging Demand (kWh)",
+        title="Charging Demand by Hour of Day — Weekday",
+        out_png=out_dir / f"{args.domain}_charging_demand_by_hour_weekday.png"
+    )
+
+    # (d2) Hour of Day — Weekend
+    hod_we = (df[df["day_type"] == "Weekend"]
+                .groupby("hour", as_index=False)["kwh"].sum())
+    hod_we = pad_hours(hod_we, hour_col="hour", value_col="kwh").sort_values("hour")
+
+    plot_line(
+        hod_we["hour"], hod_we["kwh"],
+        xlabel="Hour of Day (local)", ylabel="Total Charging Demand (kWh)",
+        title="Charging Demand by Hour of Day — Weekend",
+        out_png=out_dir / f"{args.domain}_charging_demand_by_hour_weekend.png"
     )
 
     print(f"[ok] saved figures to {out_dir}")
