@@ -194,25 +194,179 @@ PY
 
 ---
 
-## What’s Next
-
-* **meta 스테이션 테이블 생성** → `data_proc/meta/boulder_stations.parquet`
-
-  * 필수: `domain, station_id, lat, lon, ports, level, access`
-  * 소스: 원본 컬럼 + **AFDC Station Locator API** 결합(좌표 근접/이름 유사 매칭)
-  * 파생: `region3(CBD/Inner/Outer)`, `size_bin(S/M/L)`
-
-* **Cary 파이프라인 동일 적용** → `data_proc/labels_kwhh/cary/...`
-
-* **(옵션) ACN 라벨 생성** → `data_proc/labels_kwhh/acn/...`
-
----
-
 ## Known Pitfalls & Tips
 
 * **9월 파티션이 생기는 현상**: UTC 경계로 자르면 **현지 8/31 밤**이 UTC 9/1로 넘어가 `month=09`가 생길 수 있음 → **현지 경계(America/Denver)로 필터**하면 해결.
 * **ArcGIS CSV/TSV**: 탭( TSV )인 경우가 많음 → 로더에서 `sep=None → '\t'` 자동 스니핑 처리.
 * **.gitignore**: `data_raw/`, `data_proc/`, `out/`, `beam/outputs/` 등 **데이터/산출물은 푸시 금지** (코드·설정만 버전관리).
+
+좋아, 지금 README 초안 아주 탄탄해요. 아래처럼 “이어붙일 수 있는” 형태로 바로 추가/수정하면 딱 맞습니다. (복붙해서 README에 넣어도 흐름이 자연스럽게 이어지도록 작성했어요.)
+
+---
+
+## US 오픈데이터 라벨·메타 구축
+
+**목표 산출물**
+
+* `data_proc/labels_kwhh/{boulder|cary}/year=*/...parquet`  (세션→시간별 kWh/h)
+* `data_proc/meta/{boulder|cary}_stations.parquet`          (AFDC 결합 메타)
+* `data_proc/meta/acn_stations.parquet`                     (최소 메타)
+* `data_proc/fact/{acn|boulder|cary}_fact.parquet`          (라벨+메타 조인 팩트)
+
+### 1) 라벨(kWh/h) 생성 (세션→슬롯)
+
+> 모든 타임스탬프는 **UTC**로 저장 (내부 규칙).
+
+* Boulder (현지 America/Denver 기준 2022-09–2023-08):
+
+```bash
+# 표준화된 원시 → 시간별 라벨
+python scripts/sessions_to_kwhh_generic.py ^
+  --in  data_raw/boulder/boulder_202209_202308_raw.std.csv ^
+  --tz  America/Denver ^
+  --start 2022-09-01 --end 2023-09-01 ^
+  --out data_proc/labels_kwhh/boulder
+```
+
+* Cary (America/New_York, 타임존 보정으로 **2021-12~2022-12** 포함):
+
+```bash
+python scripts/sessions_to_kwhh_generic.py ^
+  --in  data_raw/cary/cary_202201_202212_raw.std.csv ^
+  --tz  America/New_York ^
+  --start 2021-12-01 --end 2023-01-01 ^
+  --out data_proc/labels_kwhh/cary
+```
+
+> 스키마 표준화 규칙: `station_id, start_time, end_time, energy_kwh` → (분해) → `station_id, ts(UTC), kwhh`.
+
+### 2) 메타 생성/조인 (AFDC)
+
+* NREL AFDC API 키 필요
+  Windows(CMD):
+
+  ```bat
+  setx NREL_API_KEY YOUR_KEY_HERE
+  ```
+* 자동 결합 + 수동 보정(필요 시) 파이프라인:
+
+```bash
+# 1) 자동 결합
+python scripts/join_meta_afdc.py --domain boulder --csv data_raw/boulder/boulder_202209_202308_raw.std.csv --score_cutoff 70
+python scripts/join_meta_afdc.py --domain cary    --csv data_raw/cary/cary_202201_202212_raw.std.csv    --score_cutoff 70
+
+# 2) 낮은 스코어 후보 생성(반경 600m Top-5)
+python scripts/make_manual_candidates.py --domain boulder --csv ... --unmatched data_proc/meta/boulder_stations_unmatched.csv --near_m 600 --topk 5
+python scripts/make_manual_candidates.py --domain cary    --csv ... --unmatched data_proc/meta/cary_stations_unmatched.csv    --near_m 600 --topk 5
+
+# 3) manual_map 확인/수정 후 재실행(수동 매핑 반영)
+python scripts/join_meta_afdc.py --domain boulder --csv ...
+python scripts/join_meta_afdc.py --domain cary    --csv ...
+```
+
+* ACN은 최소 메타 생성(대부분 L2, 포트/좌표 미상은 NaN/Unknown):
+
+```bash
+python scripts/make_meta_acn_min.py
+# → data_proc/meta/acn_stations.parquet
+```
+
+### 3) 팩트테이블(라벨↔메타) 생성
+
+```bash
+# 도메인별
+python scripts/build_fact.py --domain boulder    # (기본 years=2022,2023)
+python scripts/build_fact.py --domain cary       # (기본 2021-12~2022-12)
+python scripts/build_fact.py --domain acn        # (전체)
+
+# 한 번에 + 통합본(all_domains)까지
+python scripts/build_fact.py --domain all
+```
+
+**출력**
+
+* `data_proc/fact/{domain}_fact.parquet`
+* (옵션) `data_proc/fact/all_domains_fact.parquet`
+
+**QC 스냅**
+
+```bash
+python - <<'PY'
+import pandas as pd
+for d in ["boulder","cary","acn"]:
+    f=f"data_proc/fact/{d}_fact.parquet"; df=pd.read_parquet(f)
+    print(d, "rows:", len(df), "stations:", df['station_id'].nunique(),
+          "span:", df['ts'].min(), "→", df['ts'].max())
+PY
+```
+
+---
+
+## Scripts (현재 저장된 핵심 스크립트)
+
+* `scripts/standardize_cary.py`, `scripts/fix_cary_std.py`
+  Cary 원본 헤더/인코딩 표준화
+* `scripts/join_meta_afdc.py`, `scripts/make_manual_candidates.py`
+  AFDC 자동/수동 결합
+* `scripts/make_meta_acn_min.py`
+  ACN 최소 메타 생성
+* `scripts/build_fact.py`
+  라벨↔메타 조인 + 캘린더 파생 → 팩트 저장
+* `scripts/sessions_to_kwhh_generic.py` *(공통 라벨 생성기; 필요 시 저장)*
+
+---
+
+## Config Tips
+
+* `configs/project.yaml`에서 **시간해상도(예: 60min)**, **저장 경로**, **도메인 프리셋(기간/연도)** 을 한 곳에서 관리하세요.
+* Day3 기준 기본 프리셋
+
+  * Boulder: `years=[2022, 2023]`
+  * Cary: `start=2021-12-01, end=2023-01-01`
+  * ACN: 필터 없음
+
+---
+
+## What’s Next
+
+* **BEAM `sf-light` 외생변수** 추출(도시 공통 특징: 시간대별 속도/혼잡·도착/체류 랭크)
+  → `features/exog_beam/sf_light_rank.parquet`
+* **팩트 조인**: `fact ⟵(left) exog_beam`
+  → `features/joins/{domain}_train_matrix.parquet`
+* **ST2 vs ST3 실험**: LightGBM·핀볼 회귀, **sMAPE/nRMSE**, 개선률 목표(예: nRMSE 10–15%+)
+
+---
+
+## Known Pitfalls (정리)
+
+* **타임존 이중 변환**: 로컬 파싱→즉시 UTC 변환 → 내부는 항상 UTC
+* **메타 Unknown**: 초기에 `level/ports/network` 미상은 허용, 나중에 보강
+* **스테이션 키**: 가능하면 **포트 단위**(station_id)로 통일
+* **AFDC 스로틀**: 429/5xx 재시도 구현함 (`join_meta_afdc.py`)
+
+---
+
+## Changelog (요약)
+
+* Day3: Boulder/Cary 라벨·메타 구축 + ACN 최소 메타 + 팩트테이블 생성 완료
+* `build_fact.py`가 에너지 컬럼 자동 식별(`kwhh/kwh/energy_kwh…`) 및 `station_id` 표준화 지원
+
+---
+
+### 참고: .gitignore 권장
+
+```
+data_raw/
+data_proc/
+features/
+beam/outputs/
+reports/figs/
+*.parquet
+*.csv
+```
+
+---
+
 
 
 
