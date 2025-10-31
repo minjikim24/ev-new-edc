@@ -319,7 +319,7 @@ PY
 ## Config Tips
 
 * `configs/project.yaml`에서 **시간해상도(예: 60min)**, **저장 경로**, **도메인 프리셋(기간/연도)** 을 한 곳에서 관리하세요.
-* Day3 기준 기본 프리셋
+* 기본 프리셋
 
   * Boulder: `years=[2022, 2023]`
   * Cary: `start=2021-12-01, end=2023-01-01`
@@ -346,14 +346,7 @@ PY
 
 ---
 
-## Changelog (요약)
-
-* Day3: Boulder/Cary 라벨·메타 구축 + ACN 최소 메타 + 팩트테이블 생성 완료
-* `build_fact.py`가 에너지 컬럼 자동 식별(`kwhh/kwh/energy_kwh…`) 및 `station_id` 표준화 지원
-
----
-
-### 참고: .gitignore 권장
+### 참고: .gitignore
 
 ```
 data_raw/
@@ -366,6 +359,7 @@ reports/figs/
 ```
 
 ---
+
 
 
 
